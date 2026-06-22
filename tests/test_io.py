@@ -115,6 +115,61 @@ def test_beir_qrels_file_is_3_col(tmp_path: Path) -> None:
     assert first_line.split("\t")[1] == "d1"  # doc id is the middle column
 
 
+def test_beir_qrels_skips_header_row(tmp_path: Path) -> None:
+    """load_beir skips a BEIR qrels header row (``query-id\tcorpus-id\tscore``).
+
+    Real BEIR qrels ship with this header; the parser must not crash on
+    ``int("score")``. Headerless files (written by save_beir) must still
+    parse identically. This is the gap that masked the header bug in RB-004's
+    symmetric round-trip fixtures.
+    """
+    from retrieve_bench.io import load_beir, save_beir
+
+    corpus, queries, qrels = _sample()
+    d = tmp_path / "dataset"
+    save_beir(d, corpus, queries, qrels)
+
+    # Prepend the real BEIR header to the qrels file
+    qrels_path = d / "qrels" / "test.tsv"
+    original = qrels_path.read_text(encoding="utf-8")
+    qrels_path.write_text("query-id\tcorpus-id\tscore\n" + original, encoding="utf-8")
+
+    _, _, loaded_qrels = load_beir(d)
+    assert loaded_qrels == qrels
+
+
+def test_beir_qrels_corrupt_data_row_raises(tmp_path: Path) -> None:
+    """A non-integer grade on a data row (not the header) raises ValueError.
+
+    The header-skip is scoped to the first non-blank line only; every
+    subsequent line must contain a valid integer grade. Silently dropping a
+    corrupt grade would inflate retrieval scores — the worst-case failure
+    mode for an evaluation toolkit.
+    """
+    from retrieve_bench.io import load_beir
+
+    d = tmp_path / "dataset"
+    d.mkdir()
+    (d / "corpus.jsonl").write_text(
+        '{"_id": "d1", "title": "", "text": "x"}\n', encoding="utf-8"
+    )
+    (d / "queries.jsonl").write_text(
+        '{"_id": "q1", "text": "q"}\n', encoding="utf-8"
+    )
+    qrels_path = d / "qrels" / "test.tsv"
+    qrels_path.parent.mkdir(parents=True)
+    # Header row (skipped) + valid row + corrupt data row
+    qrels_path.write_text(
+        "query-id\tcorpus-id\tscore\n"
+        "q1\td1\t1\n"
+        "q1\td2\tBOGUS\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="invalid literal"):
+        load_beir(d)
+
+
 # --------------------------------------------------------------------------- T5
 
 

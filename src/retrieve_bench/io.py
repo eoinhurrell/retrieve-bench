@@ -119,15 +119,35 @@ _BEIR_QRELS_REL = "test.tsv"
 
 
 def _load_beir_qrels(path: Path) -> Qrels:
-    """Load a BEIR 3-col qrels TSV (``qid \t docid \t score``)."""
+    """Load a BEIR 3-col qrels TSV (``qid \t docid \t score``).
+
+    Real BEIR qrels files ship with a header row
+    (``query-id\tcorpus-id\tscore``). The first non-blank line is skipped if
+    its score column does not parse as an integer (the header). Every
+    subsequent line must contain a valid integer grade; a malformed grade
+    raises ``ValueError`` rather than being silently dropped — for an
+    evaluation toolkit, silent qrels loss would inflate scores.
+    """
     qrels: dict[str, dict[str, int]] = {}
+    first_line = True
     with path.open(encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if not line:
                 continue
             qid, doc_id, score = line.split("\t")
-            qrels.setdefault(qid, {})[doc_id] = int(score)
+            if first_line:
+                first_line = False
+                try:
+                    grade = int(score)
+                except ValueError:
+                    # BEIR header row (query-id\tcorpus-id\tscore): skip.
+                    # Headerless files (save_beir output) start with a valid
+                    # integer grade and are unaffected.
+                    continue
+            else:
+                grade = int(score)  # strict — malformed rows raise loudly
+            qrels.setdefault(qid, {})[doc_id] = grade
     return Qrels(qrels=qrels)
 
 

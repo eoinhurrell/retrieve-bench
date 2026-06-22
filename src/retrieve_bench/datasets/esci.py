@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from retrieve_bench.data import Corpus, Doc, Qrels, Queries
+from retrieve_bench.datasets._cache import _default_cache_dir
 
 # E/S/C/I graded relevance — the core mapping this loader exists to preserve.
 # Exact = the product is an exact match for the query; Substitute = a
@@ -152,14 +153,6 @@ def load_esci(
     if max_examples is not None:
         rows = rows[:max_examples]
     return _build_from_example_rows(rows)
-
-
-def _default_cache_dir() -> Path:
-    """Return the default cache directory for downloaded datasets."""
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    if xdg:
-        return Path(xdg) / "retrieve-bench"
-    return Path.home() / ".cache" / "retrieve-bench"
 
 
 def download_esci(
