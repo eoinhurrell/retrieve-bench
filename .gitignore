@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Local ticket system (agent workflow)
+.claude/tickets/
+.claude/sprints/
+
+# Agent worktrees (per-ticket workspaces)
+.worktrees/
