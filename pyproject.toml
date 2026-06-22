@@ -10,7 +10,8 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "bm25s>=0.3.9",
-    "sentence-transformers>=5.6.0",
+    "pylate>=1.6.0",
+    "sentence-transformers>=5.3.0",
     "typer>=0.26.7",
 ]
 
