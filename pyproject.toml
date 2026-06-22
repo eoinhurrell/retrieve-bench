@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "bm25s>=0.3.9",
+    "pyarrow>=24.0.0",
     "pylate>=1.6.0",
     "sentence-transformers>=5.3.0",
     "typer>=0.26.7",
@@ -43,11 +44,22 @@ warn_return_any = true
 module = ["bm25s", "bm25s.*"]
 ignore_missing_imports = true
 
+# pyarrow ships partial type stubs that trigger no-untyped-call under strict
+# mode. follow_imports = skip makes mypy treat the module as Any (untyped),
+# which is correct: we coerce outputs to native Python at the boundary.
+# ir_measures has a py.typed marker but its calc() return union confuses
+# strict type narrowing; treat it the same way (test-only dep).
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*", "ir_measures", "ir_measures.*"]
+follow_imports = "skip"
+ignore_missing_imports = true
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/retrieve_bench"]
 
 [dependency-groups]
 dev = [
+    "ir-measures>=0.4.3",
     "mypy>=2.1.0",
     "pytest>=9.1.1",
     "ruff>=0.15.18",
