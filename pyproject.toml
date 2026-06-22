@@ -9,6 +9,7 @@ description = "An opinionated, vendor-neutral toolkit for evaluating retrieval s
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "bm25s>=0.3.9",
     "typer>=0.26.7",
 ]
 
@@ -31,6 +32,14 @@ strict = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_return_any = true
+
+# bm25s ships without type stubs or a py.typed marker. Config-level override
+# is the sanctioned way to handle an untyped third-party dep (not an inline
+# `# type: ignore`); our wrapper converts its outputs to native Python at the
+# boundary so no numpy stubs are needed either.
+[[tool.mypy.overrides]]
+module = ["bm25s", "bm25s.*"]
+ignore_missing_imports = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/retrieve_bench"]
