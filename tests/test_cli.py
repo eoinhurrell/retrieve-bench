@@ -68,10 +68,11 @@ def _toy_dataset() -> tuple[Corpus, Queries, Qrels]:
 
 
 def test_cli_help_lists_commands() -> None:
-    """`retrieve-bench --help` exits 0 and advertises both subcommands."""
+    """`retrieve-bench --help` exits 0 and advertises all subcommands."""
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
     assert "evaluate" in result.stdout
+    assert "compare" in result.stdout
     assert "generate-qrels" in result.stdout
 
 
@@ -83,6 +84,17 @@ def test_evaluate_help_shows_flags() -> None:
     assert "--retriever" in result.stdout
     assert "--metrics" in result.stdout
     assert "--limit" in result.stdout
+    assert "--bootstrap" in result.stdout
+
+
+def test_compare_help_shows_flags() -> None:
+    """`compare --help` exits 0 and lists --dataset, --retrievers, --metrics, --bootstrap."""
+    result = runner.invoke(app, ["compare", "--help"])
+    assert result.exit_code == 0
+    assert "--dataset" in result.stdout
+    assert "--retrievers" in result.stdout
+    assert "--metrics" in result.stdout
+    assert "--bootstrap" in result.stdout
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +218,177 @@ def test_evaluate_toy_limit_subsets_queries(toy_in_registry: None) -> None:
     assert result_limited.exit_code == 0
     assert "2 queries" in result_full.stdout
     assert "1 queries" in result_limited.stdout
+
+
+# ---------------------------------------------------------------------------
+# compare subcommand — validation
+# ---------------------------------------------------------------------------
+
+
+def test_compare_unknown_dataset_errors(toy_in_registry: None) -> None:
+    """Unknown dataset name produces a clear error and exits 1."""
+    result = runner.invoke(
+        app, ["compare", "--dataset", "nonexistent", "--retrievers", "bm25"]
+    )
+    assert result.exit_code == 1
+    assert "Unknown dataset" in result.output
+    assert "toy" in result.output
+
+
+def test_compare_unknown_retriever_errors(toy_in_registry: None) -> None:
+    """Unknown retriever name produces a clear error and exits 1."""
+    result = runner.invoke(
+        app, ["compare", "--dataset", "toy", "--retrievers", "bm25,nonexistent"]
+    )
+    assert result.exit_code == 1
+    assert "Unknown retriever" in result.output
+    assert "bm25" in result.output
+
+
+# ---------------------------------------------------------------------------
+# compare subcommand — end-to-end with toy dataset (no network, no model)
+# ---------------------------------------------------------------------------
+
+
+def test_compare_toy_bm25_renders_pm_ci_cells(toy_in_registry: None) -> None:
+    """`compare` on the toy dataset renders a markdown table with `±` cells.
+
+    BM25 on the toy corpus ranks relevant docs first (high lexical overlap),
+    so all metrics should be in [0, 1]. The key assertion: the output contains
+    a `±` character in a data cell, proving the CI path is wired.
+    """
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--dataset",
+            "toy",
+            "--retrievers",
+            "bm25",
+            "--metrics",
+            "RR,Recall@10",
+            "--bootstrap",
+            "50",
+        ],
+    )
+    assert result.exit_code == 0
+    # Markdown table header + separator
+    assert "| Pipeline" in result.stdout
+    assert "| ---" in result.stdout
+    # Metric columns present
+    assert "RR" in result.stdout
+    assert "Recall@10" in result.stdout
+    # The ± character is present in a data cell
+    assert "±" in result.stdout
+    # No NaN leaked
+    assert "nan" not in result.stdout.lower()
+
+
+def test_compare_toy_multiple_retrievers(toy_in_registry: None) -> None:
+    """`compare` with bm25,hybrid renders multiple pipeline rows.
+
+    Both rows appear in the markdown table, each with `±` cells.
+    """
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--dataset",
+            "toy",
+            "--retrievers",
+            "bm25,hybrid",
+            "--metrics",
+            "RR",
+            "--bootstrap",
+            "50",
+        ],
+    )
+    assert result.exit_code == 0
+    assert "| bm25" in result.stdout
+    assert "| hybrid" in result.stdout
+    # Both rows have ± cells (count occurrences: at least 2)
+    assert result.stdout.count("±") >= 2
+
+
+# ---------------------------------------------------------------------------
+# Bootstrap validation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("bad_bootstrap", [0, -1])
+def test_evaluate_rejects_nonpositive_bootstrap(bad_bootstrap: int) -> None:
+    """`evaluate --bootstrap 0` and `-1` exit 1 with a clear message, never reaching numpy."""
+    result = runner.invoke(
+        app,
+        [
+            "evaluate",
+            "--dataset",
+            "scifact",
+            "--retriever",
+            "bm25",
+            "--bootstrap",
+            str(bad_bootstrap),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "must be a positive integer" in result.output
+    assert str(bad_bootstrap) in result.output
+
+
+@pytest.mark.parametrize("bad_bootstrap", [0, -1])
+def test_compare_rejects_nonpositive_bootstrap(bad_bootstrap: int) -> None:
+    """`compare --bootstrap 0` and `-1` exit 1 with a clear message, never reaching numpy."""
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--dataset",
+            "scifact",
+            "--retrievers",
+            "bm25",
+            "--bootstrap",
+            str(bad_bootstrap),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "must be a positive integer" in result.output
+    assert str(bad_bootstrap) in result.output
+
+
+# ---------------------------------------------------------------------------
+# evaluate --bootstrap path
+# ---------------------------------------------------------------------------
+
+
+def test_evaluate_bootstrap_shows_pm_ci(toy_in_registry: None) -> None:
+    """`evaluate --bootstrap N` prints point scores with `±` CIs.
+
+    Without --bootstrap, output has no ±; with it, ± appears.
+    """
+    result_no_ci = runner.invoke(
+        app, ["evaluate", "--dataset", "toy", "--retriever", "bm25"]
+    )
+    result_ci = runner.invoke(
+        app,
+        [
+            "evaluate",
+            "--dataset",
+            "toy",
+            "--retriever",
+            "bm25",
+            "--bootstrap",
+            "50",
+        ],
+    )
+    assert result_no_ci.exit_code == 0
+    assert result_ci.exit_code == 0
+    # Without bootstrap: no ± character
+    assert "±" not in result_no_ci.stdout
+    # With bootstrap: ± appears
+    assert "±" in result_ci.stdout
+    # Both have the metric
+    assert "RR" in result_no_ci.stdout
+    assert "RR" in result_ci.stdout
 
 
 # ---------------------------------------------------------------------------
