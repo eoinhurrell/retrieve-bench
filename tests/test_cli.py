@@ -9,12 +9,30 @@ retriever. The real SciFact integration run is verified manually in
 from __future__ import annotations
 
 import pytest
+import typer
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 from retrieve_bench.cli import app
 from retrieve_bench.data import Corpus, Doc, Qrels, Queries
 
 runner = CliRunner()
+
+
+def _subcommand_long_flags(name: str) -> set[str]:
+    """Long-form option strings (``--flag``) a subcommand declares.
+
+    Resolved from the Click parameter model via ``typer.main.get_command``
+    rather than rendered ``--help`` text: Rich truncates option tokens to fit
+    the detected terminal width (``--dataset`` -> ``--data…``), which makes
+    substring assertions on rendered help flaky in non-TTY / narrow-width
+    environments (notably the GitHub Actions runner). The parameter model is
+    the authoritative CLI surface and is width- and version-independent.
+    """
+    click_cmd = typer.main.get_command(app)
+    assert isinstance(click_cmd, TyperGroup), "root command must be a TyperGroup"
+    sub = click_cmd.commands[name]
+    return {opt for param in sub.params for opt in param.opts if opt.startswith("--")}
 
 
 def _toy_dataset() -> tuple[Corpus, Queries, Qrels]:
@@ -77,24 +95,26 @@ def test_cli_help_lists_commands() -> None:
 
 
 def test_evaluate_help_shows_flags() -> None:
-    """`evaluate --help` exits 0 and lists --dataset, --retriever, --metrics, --limit."""
+    """`evaluate --help` exits 0 and declares the expected flags."""
     result = runner.invoke(app, ["evaluate", "--help"])
     assert result.exit_code == 0
-    assert "--dataset" in result.stdout
-    assert "--retriever" in result.stdout
-    assert "--metrics" in result.stdout
-    assert "--limit" in result.stdout
-    assert "--bootstrap" in result.stdout
+    flags = _subcommand_long_flags("evaluate")
+    assert "--dataset" in flags
+    assert "--retriever" in flags
+    assert "--metrics" in flags
+    assert "--limit" in flags
+    assert "--bootstrap" in flags
 
 
 def test_compare_help_shows_flags() -> None:
-    """`compare --help` exits 0 and lists --dataset, --retrievers, --metrics, --bootstrap."""
+    """`compare --help` exits 0 and declares the expected flags."""
     result = runner.invoke(app, ["compare", "--help"])
     assert result.exit_code == 0
-    assert "--dataset" in result.stdout
-    assert "--retrievers" in result.stdout
-    assert "--metrics" in result.stdout
-    assert "--bootstrap" in result.stdout
+    flags = _subcommand_long_flags("compare")
+    assert "--dataset" in flags
+    assert "--retrievers" in flags
+    assert "--metrics" in flags
+    assert "--bootstrap" in flags
 
 
 # ---------------------------------------------------------------------------
