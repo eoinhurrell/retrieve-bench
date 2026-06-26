@@ -132,6 +132,8 @@ def test_evaluate_unknown_dataset_errors() -> None:
     assert result.exit_code == 1
     assert "Unknown dataset" in result.output
     assert "scifact" in result.output  # lists available options
+    assert "notes-keyword" in result.output  # RB-023: notes datasets listed
+    assert "notes-conceptual" in result.output
 
 
 def test_evaluate_unknown_retriever_errors() -> None:
@@ -507,3 +509,73 @@ def test_generate_qrels_produces_loadable_beir(
         assert len(rel) == 1
         doc_id = list(rel.keys())[0]
         assert rel[doc_id] == 1
+
+
+# ---------------------------------------------------------------------------
+# RB-023: notes dataset registry entries
+# ---------------------------------------------------------------------------
+
+_NOTES_DATASETS = ["notes-keyword", "notes-paraphrase", "notes-conceptual"]
+
+
+def test_notes_datasets_registered() -> None:
+    """The three notes datasets resolve in the DATASETS registry (RB-023)."""
+    from retrieve_bench.cli import DATASETS
+
+    for name in _NOTES_DATASETS:
+        assert name in DATASETS, f"{name} missing from DATASETS registry"
+
+
+def test_notes_datasets_use_env_data_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """RETRIEVE_BENCH_DATA overrides the data root path for notes datasets.
+
+    The module-level ``_data_root`` is bound at import time from the env var,
+    so we monkeypatch it (simulating the env var being set before import) and
+    monkeypatch ``load_beir`` to capture the path each lambda passes. This
+    verifies the lambdas route through ``_data_root / <name>``.
+    """
+    import retrieve_bench.cli as cli_mod
+
+    fake_root = tmp_path / "custom-data"
+    monkeypatch.setattr(cli_mod, "_data_root", fake_root)
+
+    captured: list[Path] = []
+
+    def _fake_load_beir(directory: Path) -> tuple[Corpus, Queries, Qrels]:
+        captured.append(directory)
+        return Corpus(docs={}), Queries(queries={}), Qrels(qrels={})
+
+    monkeypatch.setattr(cli_mod, "load_beir", _fake_load_beir)
+
+    for name in _NOTES_DATASETS:
+        cli_mod.DATASETS[name]()
+
+    assert captured == [fake_root / n for n in _NOTES_DATASETS]
+
+
+def test_notes_datasets_load_toy_beir_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A notes dataset lambda loads a real BEIR dir under the data root (RB-023)."""
+    from retrieve_bench.io import load_beir, save_beir
+
+    # Build a 1-doc BEIR dir under a data root matching the notes-conceptual name.
+    corpus = Corpus(docs={"d1": Doc(title="Test", text="A test note about systems.")})
+    queries = Queries(queries={"q1": "systems thinking"})
+    qrels = Qrels(qrels={"q1": {"d1": 1}})
+
+    data_root = tmp_path / "datasets"
+    save_beir(data_root / "notes-conceptual", corpus, queries, qrels)
+
+    import retrieve_bench.cli as cli_mod
+
+    monkeypatch.setattr(cli_mod, "_data_root", data_root)
+
+    loaded_corpus, loaded_queries, loaded_qrels = cli_mod.DATASETS["notes-conceptual"]()
+    assert loaded_corpus == corpus
+    assert loaded_queries == queries
+    assert loaded_qrels == qrels
+    # Sanity: load_beir (the real one) agrees.
+    assert load_beir(data_root / "notes-conceptual") == (
+        loaded_corpus,
+        loaded_queries,
+        loaded_qrels,
+    )
