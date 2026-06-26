@@ -32,6 +32,7 @@ from retrieve_bench.retrievers.base import Retriever
 from retrieve_bench.retrievers.bm25 import BM25Retriever
 from retrieve_bench.retrievers.colbert import ColBERTSmallRetriever
 from retrieve_bench.retrievers.dense import DenseRetriever
+from retrieve_bench.retrievers.sira import SIRARetriever
 
 app = typer.Typer(
     name="retrieve-bench",
@@ -56,6 +57,7 @@ RETRIEVERS: dict[str, Callable[[Mapping[str, str]], Retriever]] = {
     "hybrid": lambda texts: Pipeline(
         [BM25Retriever(texts), DenseRetriever(texts)]
     ),
+    "sira": SIRARetriever,
 }
 
 #: Default metric set — the SciFact milestone (MRR + Recall at five cutoffs).
