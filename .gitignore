@@ -5,11 +5,13 @@ __pycache__/
 .venv/
 
 # Local ticket system (agent workflow)
-.claude/tickets/
-.claude/sprints/
+.claude/
 
 # Agent worktrees (per-ticket workspaces)
 .worktrees/
 
 # Local dataset cache (ESCI downloads, etc.)
 .retrieve-bench/
+
+# datasets
+data/
