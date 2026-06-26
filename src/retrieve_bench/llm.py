@@ -45,6 +45,12 @@ _KEYWORDS_RE = re.compile(
     re.DOTALL,
 )
 
+#: Regex to extract a ``{"query": "..."}`` blob from a noisy response.
+_QUERY_RE = re.compile(
+    r'\{\s*"query"\s*:\s*"(.*?)"\s*\}',
+    re.DOTALL,
+)
+
 
 def _strip_fences(text: str) -> str:
     """Strip markdown code fences (`` ```json ... ``` ``) from *text*.
@@ -205,6 +211,102 @@ class LLMClient:
                 content[:200],
             )
         return keywords
+
+    def generate_query(
+        self,
+        prompt_template: str,
+        text: str,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> str:
+        """Render *prompt_template* with *text*, call the LLM, parse a single query.
+
+        Sibling to :meth:`expand` for the qrels-generation use case (RB-022):
+        the prompt asks the model to emit a single natural-language query as
+        ``{{"query": "..."}}`` rather than a keyword list. The rendered prompt
+        is sent as the user message; the assistant's response is parsed for the
+        query string via :func:`_parse_query`.
+
+        Parameters
+        ----------
+        prompt_template:
+            Prompt text with a ``{doc_text}`` format placeholder.
+        text:
+            The document or query text to interpolate into ``{doc_text}``.
+        transport:
+            Optional ``httpx.BaseTransport`` for dependency injection in tests.
+            Production callers leave this as ``None``.
+
+        Returns
+        -------
+        str
+            The parsed query string. Returns ``""`` if the response is
+            malformed — **never raises** on a bad response.
+        """
+        rendered = prompt_template.format(doc_text=text)
+
+        request_body: dict[str, object] = {
+            "model": self._model,
+            "messages": [{"role": "user", "content": rendered}],
+            "temperature": 0,
+        }
+
+        if transport is not None:
+            with httpx.Client(timeout=self._timeout, transport=transport) as client:
+                response = client.post(
+                    f"{self._base_url}/chat/completions",
+                    json=request_body,
+                )
+        else:
+            with httpx.Client(timeout=self._timeout) as client:
+                response = client.post(
+                    f"{self._base_url}/chat/completions",
+                    json=request_body,
+                )
+
+        response.raise_for_status()
+        data = response.json()
+
+        content = _extract_assistant_content(data)
+        if content is None:
+            logger.warning("LLM response missing assistant content: %s", data)
+            return ""
+
+        query = _parse_query(content)
+        if not query:
+            logger.warning(
+                "Failed to parse query from LLM response (returning ''): %s",
+                content[:200],
+            )
+        return query
+
+
+def _parse_query(content: str) -> str:
+    """Parse a ``{"query": "..."}`` JSON payload from *content*.
+
+    Defensive pipeline (never raises): strip fences → ``json.loads`` → regex
+    extract → return ``""``. A payload where ``"query"`` is absent, not a
+    string, or empty yields ``""``.
+    """
+    cleaned = _strip_fences(content)
+
+    try:
+        payload = json.loads(cleaned)
+        if isinstance(payload, dict):
+            query = payload.get("query")
+            if isinstance(query, str) and query.strip():
+                return query.strip()
+    except (json.JSONDecodeError, ValueError):
+        pass
+
+    match = _QUERY_RE.search(cleaned)
+    if match:
+        query = match.group(1)
+        query = query.replace('\\"', '"').replace("\\\\", "\\")
+        if query.strip():
+            return query.strip()
+
+    return ""
 
 
 def _extract_assistant_content(data: object) -> str | None:

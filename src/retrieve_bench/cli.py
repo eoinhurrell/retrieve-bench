@@ -19,9 +19,14 @@ import typer
 
 from retrieve_bench.bootstrap import evaluate_with_ci
 from retrieve_bench.data import Corpus, Qrels, Queries
+from retrieve_bench.datasets.notes import load_notes
 from retrieve_bench.datasets.scifact import load_scifact
 from retrieve_bench.evaluate import evaluate as score_retriever
+from retrieve_bench.io import save_beir
+from retrieve_bench.llm import LLMClient
 from retrieve_bench.pipeline import Pipeline
+from retrieve_bench.qrels import STYLES
+from retrieve_bench.qrels import generate_qrels as generate_qrels_dataset
 from retrieve_bench.results import Results
 from retrieve_bench.retrievers.base import Retriever
 from retrieve_bench.retrievers.bm25 import BM25Retriever
@@ -335,13 +340,89 @@ def compare(
 
 
 @app.command(name="generate-qrels")
-def generate_qrels() -> None:
-    """Generate relevance judgements (qrels) from a corpus."""
-    typer.secho(
-        "generate-qrels is coming in v0.1.0.",
-        fg=typer.colors.YELLOW,
+def generate_qrels(
+    notes_dir: str = typer.Option(
+        ...,
+        "--notes-dir",
+        help="Directory of frontmatter'd markdown notes (searched recursively).",
+    ),
+    style: str = typer.Option(
+        ...,
+        "--style",
+        help=f"Query style. Available: {', '.join(STYLES)}.",
+    ),
+    out: str = typer.Option(
+        ...,
+        "--out",
+        help="Output BEIR dataset directory (corpus.jsonl + queries.jsonl + qrels/test.tsv).",
+    ),
+    max_words: int = typer.Option(
+        256,
+        "--max-words",
+        help="Maximum word count per note (over-long notes are excluded). Default: 256.",
+    ),
+    seed: int = typer.Option(
+        42,
+        "--seed",
+        help="RNG seed for reproducibility (recorded; cache is the real anchor).",
+    ),
+    cache_dir: str = typer.Option(
+        "data/qrels-cache",
+        "--cache-dir",
+        help="Directory for the resumability JSONL cache.",
+    ),
+    max_overlap: float = typer.Option(
+        0.3,
+        "--max-overlap",
+        help="Conceptual-style overlap threshold (Jaccard). Default: 0.3.",
+    ),
+    max_retries: int = typer.Option(
+        3,
+        "--max-retries",
+        help="Conceptual-style regeneration attempts before skipping. Default: 3.",
+    ),
+) -> None:
+    """Generate document-driven qrels from a notes folder.
+
+    Loads notes via :func:`~retrieve_bench.datasets.notes.load_notes`, generates
+    one query per surviving note in the chosen *style* via an LLM
+    (LM Studio OpenAI-compatible endpoint, configured via ``LMSTUDIO_BASE_URL``
+    / ``LMSTUDIO_MODEL`` env vars), and writes a BEIR-format dataset directory
+    consumable by ``load_beir`` and the ``DATASETS`` registry.
+
+    The run is resumable: a crash mid-corpus loses nothing. Re-running resumes
+    from the JSONL cache under ``--cache-dir``.
+    """
+    if style not in STYLES:
+        typer.secho(
+            f"Unknown style {style!r}. Available: {', '.join(STYLES)}.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    typer.echo(f"Loading notes from {notes_dir} (max_words={max_words})...")
+    corpus = load_notes(notes_dir, max_words=max_words)
+    typer.echo(f"  {len(corpus.docs)} notes loaded.")
+
+    typer.echo(f"Generating {style} queries (seed={seed})...")
+    client = LLMClient()
+    result = generate_qrels_dataset(
+        corpus,
+        client,
+        style=style,
+        seed=seed,
+        cache_dir=cache_dir,
+        max_overlap=max_overlap,
+        max_retries=max_retries,
     )
-    raise typer.Exit(code=0)
+    typer.echo(
+        f"  {result.n_generated} queries generated, {result.n_skipped} skipped."
+    )
+
+    typer.echo(f"Writing BEIR dataset to {out}...")
+    save_beir(out, corpus, result.queries, result.qrels)
+    typer.echo("Done.")
 
 
 if __name__ == "__main__":

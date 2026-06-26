@@ -8,6 +8,8 @@ retriever. The real SciFact integration run is verified manually in
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 import typer
 from typer.core import TyperGroup
@@ -412,12 +414,96 @@ def test_evaluate_bootstrap_shows_pm_ci(toy_in_registry: None) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Unchanged stub
+# generate-qrels subcommand
 # ---------------------------------------------------------------------------
 
 
-def test_generate_qrels_stub_prints_notice() -> None:
-    """The generate-qrels stub still prints its v0.1.0 notice and exits 0."""
-    result = runner.invoke(app, ["generate-qrels"])
-    assert result.exit_code == 0
-    assert "coming in v0.1.0" in result.stdout
+def test_generate_qrels_help_flags() -> None:
+    """`generate-qrels --help` shows the expected long flags."""
+    flags = _subcommand_long_flags("generate-qrels")
+    for expected in ("--notes-dir", "--style", "--out", "--max-words", "--seed"):
+        assert expected in flags, f"{expected} missing from generate-qrels flags"
+
+
+def test_generate_qrels_unknown_style_errors(tmp_path: Path) -> None:
+    """`generate-qrels --style bogus` exits 1 with a clear error."""
+    result = runner.invoke(
+        app,
+        [
+            "generate-qrels",
+            "--notes-dir",
+            str(tmp_path),
+            "--style",
+            "bogus",
+            "--out",
+            str(tmp_path / "out"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "Unknown style" in result.output
+
+
+def test_generate_qrels_produces_loadable_beir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`generate-qrels` with a canned LLM produces a BEIR dir loadable by load_beir."""
+    from retrieve_bench.io import load_beir
+    from retrieve_bench.llm import LLMClient
+
+    # Create a tiny notes fixture.
+    notes_dir = tmp_path / "notes"
+    notes_dir.mkdir()
+    for i in range(3):
+        note = (
+            f"---\n"
+            f"id: 2026010100000{i}\n"
+            f"title: Test note {i}\n"
+            f"tags:\n"
+            f"  - test\n"
+            f"---\n\n"
+            f"# Test note {i}\n"
+            f"This is test note number {i} about systems thinking.\n"
+        )
+        (notes_dir / f"note{i}.md").write_text(note, encoding="utf-8")
+
+    out_dir = tmp_path / "dataset"
+    cache_dir = tmp_path / "cache"
+
+    # Monkeypatch LLMClient.generate_query to return a canned query (no network).
+    def _canned_generate_query(self: LLMClient, prompt_template: str, text: str) -> str:
+        return f"canned query {text[:10]}"
+
+    monkeypatch.setattr(LLMClient, "generate_query", _canned_generate_query)
+
+    result = runner.invoke(
+        app,
+        [
+            "generate-qrels",
+            "--notes-dir",
+            str(notes_dir),
+            "--style",
+            "keyword",
+            "--out",
+            str(out_dir),
+            "--max-words",
+            "256",
+            "--seed",
+            "42",
+            "--cache-dir",
+            str(cache_dir),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "queries generated" in result.output
+
+    # Output BEIR dir round-trips.
+    corpus, queries, qrels = load_beir(out_dir)
+    assert len(corpus.docs) == 3
+    assert len(queries.queries) == 3
+    assert len(qrels.qrels) == 3
+    # Each qrel points at its source doc.
+    for _qid, rel in qrels.qrels.items():
+        assert len(rel) == 1
+        doc_id = list(rel.keys())[0]
+        assert rel[doc_id] == 1
