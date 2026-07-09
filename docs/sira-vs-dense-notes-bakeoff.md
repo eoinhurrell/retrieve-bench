@@ -505,7 +505,7 @@ non-discriminating (df below a floor / too rare to create retrieval margin).
 
 ## Deliverable
 
-A short writeup (`docs/sira-vs-dense-results.md`) with the stratified `±` table,
+A short writeup (`evaluations/sira_vs_dense_smoke/sira-vs-dense-results.md`) with the stratified `±` table,
 the cost accounting, and an honest read of H1–H4 — including CI overlap. This
 is the artifact; it doubles as a retrieve-bench dogfooding case study for the
 manifesto track.

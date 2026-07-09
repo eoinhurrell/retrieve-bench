@@ -3,12 +3,12 @@
 
 Reproduce the headline result for retrieve-bench's manifesto in one command::
 
-    uv run scripts/striking_number.py
+    uv run evaluations/striking_number/striking_number.py
 
 It loads SciFact, evaluates the three signature retrievers (BM25, Dense,
 Hybrid = BM25+Dense via Reciprocal Rank Fusion) with bootstrapped 95%% CIs,
 prints the comparison table, the headline number, and renders the bar chart
-to ``docs/assets/rb-015-hybrid-striking.png``.
+to ``evaluations/striking_number/rb-015-hybrid-striking.png``.
 
 Why SciFact and not ESCI
 ------------------------
@@ -74,8 +74,8 @@ LABELS = {
     "hybrid": "Hybrid (RRF)",
 }
 
-#: Where the graph is written (relative to repo root when run via ``uv run``).
-GRAPH_PATH = Path("docs/assets/rb-015-hybrid-striking.png")
+#: Where the graph is written — co-located with this example, cwd-independent.
+GRAPH_PATH = Path(__file__).resolve().parent / "rb-015-hybrid-striking.png"
 
 
 def _build_retrievers(texts: dict[str, str]) -> dict[str, object]:

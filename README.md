@@ -106,7 +106,7 @@ The key optimisation: **retrieval runs once, bootstrap resamples cached per-quer
 
 4. **The `Retriever` protocol is the contract.** `search(query, k) -> list[Hit]` — that's it. BM25, Dense, ColBERT, and Pipeline all satisfy it. Your custom retriever does too.
 
-5. **Evaluation should be reproducible, not magical.** Fixed seeds, cached datasets, checked-in scripts. `uv run scripts/striking_number.py` reproduces the headline number bit-for-bit.
+5. **Evaluation should be reproducible, not magical.** Fixed seeds, cached datasets, checked-in scripts. `uv run evaluations/striking_number/striking_number.py` reproduces the headline number bit-for-bit.
 
 ## CLI
 
@@ -132,6 +132,6 @@ On SciFact (5,183 docs, 300 queries, bootstrap=1000, seed=42):
 
 Hybrid beats both single retrievers on every metric — and BM25 alone out-ranks Dense on nDCG@10/RR.
 
-![Hybrid vs BM25 vs Dense on SciFact](docs/assets/rb-015-hybrid-striking.png)
+![Hybrid vs BM25 vs Dense on SciFact](evaluations/striking_number/rb-015-hybrid-striking.png)
 
-Reproduce: `uv run scripts/striking_number.py`
+Reproduce: `uv run evaluations/striking_number/striking_number.py`

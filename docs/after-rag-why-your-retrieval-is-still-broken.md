@@ -218,6 +218,6 @@ question.
 
 ---
 
-*The benchmark is reproducible: `uv run scripts/striking_number.py`. The code
+*The benchmark is reproducible: `uv run evaluations/striking_number/striking_number.py`. The code
 is at [github.com/eoinhurrell/retrieve-bench](https://github.com/eoinhurrell/retrieve-bench).
 The CIs overlap. The contrarian beat doesn't.*

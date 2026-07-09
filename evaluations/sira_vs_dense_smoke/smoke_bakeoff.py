@@ -7,15 +7,16 @@ queries per style the bootstrap CIs are meaningless, so this is a pipeline
 smoke test, not a publishable result.
 
 Run with LM Studio up and LMSTUDIO_MODEL set:
-    LMSTUDIO_MODEL=qwen3-14b-... uv run scripts/smoke_bakeoff.py
+    LMSTUDIO_MODEL=qwen3-14b-... uv run evaluations/sira_vs_dense_smoke/smoke_bakeoff.py
 """
 
 from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 
-from retrieve_bench.data import Corpus, Queries, Qrels
+from retrieve_bench.data import Corpus, Qrels, Queries
 from retrieve_bench.datasets.notes import load_notes
 from retrieve_bench.evaluate import evaluate
 from retrieve_bench.llm import LLMClient
@@ -27,8 +28,13 @@ from retrieve_bench.retrievers.sira import SIRARetriever
 STYLES = ("keyword", "paraphrase", "conceptual")
 METRICS = ["MRR", "Recall@5", "Recall@10", "Recall@25", "Recall@50", "Recall@100"]
 N_QUERIES = 3
-NOTES_DIR = "data/notes"
 MAX_WORDS = 256
+
+# Repo-relative paths derived from __file__ so the script runs from any cwd
+# (evaluations/sira_vs_dense_smoke -> parents[2] == repo root).
+REPO_ROOT = Path(__file__).resolve().parents[2]
+NOTES_DIR = REPO_ROOT / "data" / "notes"
+CACHE_DIR = REPO_ROOT / "data" / "smoke" / "qrels-cache"
 
 
 def corpus_texts(corpus: Corpus) -> dict[str, str]:
@@ -62,7 +68,7 @@ def main() -> None:
         t1 = time.time()
         res = generate_qrels(
             smoke_corpus, client, style=style, seed=42,
-            cache_dir="data/smoke/qrels-cache",
+            cache_dir=CACHE_DIR,
         )
         qrels_by_style[style] = (res.queries, res.qrels)
         print(f"  [{style}] {len(res.queries.queries)} queries in {time.time()-t1:.1f}s")
@@ -75,7 +81,7 @@ def main() -> None:
     for style in STYLES:
         qs, _ = qrels_by_style[style]
         print(f"-- {style} --")
-        for qid, q in qs.queries.items():
+        for _qid, q in qs.queries.items():
             print(f"   {q}")
     print()
 
