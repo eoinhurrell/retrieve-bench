@@ -29,6 +29,19 @@ retrieve-bench evaluate --dataset scifact --retriever hybrid --metrics nDCG@10,R
 
 First run downloads SciFact (~5 MB, cached under `$XDG_CACHE_HOME/retrieve-bench`).
 
+## Reusing it elsewhere
+
+retrieve-bench isn't on PyPI — depend on the git repo to use it from another uv
+project and benchmark your own retriever:
+
+```bash
+uv add "retrieve-bench @ git+https://github.com/eoinhurrell/retrieve-bench.git"
+```
+
+See [docs/reusing-retrieve-bench.md](docs/reusing-retrieve-bench.md) for the full
+guide: pinning a rev/tag, SSH for private repos, wrapping your retriever in the
+`Retriever` protocol, and bringing your own corpus/queries/qrels.
+
 ## The 15-line example
 
 Copy, paste, execute — runs end-to-end with no external data:
