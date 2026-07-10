@@ -62,8 +62,10 @@ packages = ["src/retrieve_bench"]
 
 [dependency-groups]
 dev = [
+    "jupyter>=1.1.1",
     "matplotlib>=3.10.0",
     "mypy>=2.1.0",
+    "nbstripout>=0.8.1",
     "pytest>=9.1.1",
     "ruff>=0.15.18",
 ]
